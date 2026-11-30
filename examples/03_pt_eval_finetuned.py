@@ -34,19 +34,24 @@ from envs.aloha_sim_env import AlohaGymEnv  # noqa
 from octo.model.octo_model_pt import OctoModelPt
 from octo.utils.gym_wrappers import HistoryWrapper, NormalizeProprio, RHCWrapper
 from octo.utils.train_callbacks import supply_rng
-from octo.utils.train_utils_pt import tree_map, _np2pt
+from octo.utils.train_utils_pt import tree_map, _np2pt, get_default_device
 
 FLAGS = flags.FLAGS
 
 flags.DEFINE_string(
     "finetuned_path", None, "Path to finetuned Octo checkpoint directory."
 )
+flags.DEFINE_string(
+    "device",
+    None,
+    "Torch device (cuda, xpu or cpu). Defaults to the first available accelerator.",
+)
 
 
 def main(_):
     # setup wandb for logging
     wandb.init(name="eval_aloha_pt", project="octo")
-    device = 'cuda:0'
+    device = FLAGS.device or get_default_device()
 
     # load finetuned model
     logging.info("Loading finetuned model...")
@@ -100,7 +105,7 @@ def main(_):
             
             # model returns actions of shape [batch, pred_horizon, action_dim] -- remove batch
             actions = policy_fn(tree_map(lambda x: x[None], obs), task)
-            actions = actions[0]
+            actions = actions[0].detach().cpu().numpy()
 
             # step env -- info contains full "chunk" of observations for logging
             # obs only contains observation for final step of chunk

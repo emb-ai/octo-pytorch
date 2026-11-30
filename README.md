@@ -47,6 +47,67 @@ Test the installation by finetuning on the debug dataset:
 torchrun --nproc_per_node 1 scripts/finetune_pt.py --config.pretrained_path=hf://rail-berkeley/octo-small-1.5 --debug
 ```
 
+### Run on Intel GPU (XPU)
+
+The PyTorch model can run inference on Intel GPUs (Arc discrete GPUs and Core
+Ultra integrated graphics) with the XPU build of PyTorch. XPU builds currently
+require Python 3.11 or newer. On Python 3.12, where some pins in
+`requirements.txt` do not have wheels, use `requirements-xpu.txt`:
+
+```bash
+python3 -m venv octo_xpu
+source octo_xpu/bin/activate
+pip install torch torchvision --index-url https://download.pytorch.org/whl/xpu
+pip install -e . --no-deps
+pip install -r requirements-xpu.txt
+pip install --no-deps "dlimp @ git+https://github.com/kvablack/dlimp@5edaa4691567873d495633f2708982b42edf1972"
+```
+
+`dlimp` pins TensorFlow 2.15 even though Python 3.12 requires TensorFlow 2.16 in
+this setup, so it is intentionally installed with `--no-deps` and `pip check`
+will report that single metadata conflict.
+
+This setup was validated with Python 3.12, PyTorch `2.15.0+xpu`, Intel compute
+runtime 26.40, and Level Zero 1.34. It also includes the MoviePy/W&B dependencies
+used to encode rollout videos. Older GPU runtimes may crash on the first XPU
+operation; verify the driver stack if a basic XPU tensor allocation fails.
+
+Then put the model on `xpu`, or use `get_default_device()`, which selects CUDA,
+then XPU, then CPU:
+
+```python
+import torch
+from octo.model.octo_model_pt import OctoModelPt
+from octo.utils.train_utils_pt import get_default_device
+
+device = get_default_device()  # or "xpu"
+model = OctoModelPt.load_pretrained_from_jax("hf://rail-berkeley/octo-small-1.5", skip_keys_regex=".*hf_model")["octo_model"]
+model.to(device).eval()
+observation = {
+    "image_primary": torch.randint(0, 256, (1, 2, 3, 256, 256), dtype=torch.uint8, device=device),
+    "timestep_pad_mask": torch.ones(1, 2, dtype=torch.bool, device=device),
+}
+task = model.create_tasks(texts=["pick up the fork"], device=device)
+with torch.no_grad():
+    actions = model.sample_actions(
+        observation,
+        task,
+        unnormalization_statistics=model.dataset_statistics["bridge_dataset"]["action"],
+        generator=torch.Generator(device).manual_seed(0),
+    )
+print(actions.shape)  # [batch, action_chunk, action_dim]
+```
+
+The inference notebook and `examples/03_pt_eval_finetuned.py` use the same
+device selection. The rollout example accepts `--device xpu` explicitly.
+Finetuning scripts continue to require CUDA.
+
+Focused XPU regressions can be run with:
+
+```bash
+python -m unittest discover -s tests -p test_xpu_support.py
+```
+
 ## Checkpoints
 
 You can find the original pretrained Octo checkpoints for JAX [here](https://huggingface.co/rail-berkeley).
