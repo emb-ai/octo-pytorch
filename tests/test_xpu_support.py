@@ -9,10 +9,7 @@ from octo.model.components.block_transformer_pt import (
     BlockTransformerPt,
     TimestepGroupPt,
 )
-from octo.model.goal_inputs_pt import (
-    make_language_pad_mask,
-    prepare_goal_inputs,
-)
+from octo.model.goal_inputs_pt import make_language_pad_mask, prepare_goal_inputs
 from octo.utils.train_utils_pt import get_default_device
 
 
