@@ -51,26 +51,24 @@ torchrun --nproc_per_node 1 scripts/finetune_pt.py --config.pretrained_path=hf:/
 
 The PyTorch model can run inference on Intel GPUs (Arc discrete GPUs and Core
 Ultra integrated graphics) with the XPU build of PyTorch. XPU builds currently
-require Python 3.11 or newer. On Python 3.12, where some pins in
-`requirements.txt` do not have wheels, use `requirements-xpu.txt`:
+require Python 3.11 or newer. The recommended dependency-clean path is Python
+3.11 with `requirements-xpu.txt`:
 
 ```bash
-python3 -m venv octo_xpu
+python3.11 -m venv octo_xpu
 source octo_xpu/bin/activate
 pip install torch torchvision --index-url https://download.pytorch.org/whl/xpu
 pip install -e . --no-deps
 pip install -r requirements-xpu.txt
-pip install --no-deps "dlimp @ git+https://github.com/kvablack/dlimp@5edaa4691567873d495633f2708982b42edf1972"
 ```
 
-`dlimp` pins TensorFlow 2.15 even though Python 3.12 requires TensorFlow 2.16 in
-this setup, so it is intentionally installed with `--no-deps` and `pip check`
-will report that single metadata conflict.
-
-This setup was validated with Python 3.12, PyTorch `2.15.0+xpu`, Intel compute
+This setup was validated with Python 3.11, PyTorch `2.15.0+xpu`, Intel compute
 runtime 26.40, and Level Zero 1.34. It also includes the MoviePy/W&B dependencies
 used to encode rollout videos. Older GPU runtimes may crash on the first XPU
 operation; verify the driver stack if a basic XPU tensor allocation fails.
+
+Python 3.12 is not supported by this dependency set because TensorFlow 2.15
+does not publish Python 3.12 wheels and `dlimp` requires that exact version.
 
 Then put the model on `xpu`, or use `get_default_device()`, which selects CUDA,
 then XPU, then CPU:
