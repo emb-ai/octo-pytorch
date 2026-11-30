@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -12,6 +13,7 @@ from octo.model.goal_inputs_pt import (
     make_language_pad_mask,
     prepare_goal_inputs,
 )
+from octo.utils.train_utils_pt import get_default_device
 
 
 def make_block_transformer():
@@ -31,6 +33,37 @@ def make_timestep_group(horizon, attention_rule=AttentionRule.CAUSAL):
 
 
 class XpuSupportTests(unittest.TestCase):
+    def test_default_device_preserves_cuda_priority(self):
+        with patch(
+            "octo.utils.train_utils_pt.torch.cuda.is_available",
+            return_value=True,
+        ), patch(
+            "octo.utils.train_utils_pt.torch.xpu.is_available",
+            return_value=True,
+        ) as xpu_available:
+            self.assertEqual(get_default_device(), torch.device("cuda"))
+            xpu_available.assert_not_called()
+
+    def test_default_device_uses_xpu_when_cuda_is_unavailable(self):
+        with patch(
+            "octo.utils.train_utils_pt.torch.cuda.is_available",
+            return_value=False,
+        ), patch(
+            "octo.utils.train_utils_pt.torch.xpu.is_available",
+            return_value=True,
+        ):
+            self.assertEqual(get_default_device(), torch.device("xpu"))
+
+    def test_default_device_falls_back_to_cpu(self):
+        with patch(
+            "octo.utils.train_utils_pt.torch.cuda.is_available",
+            return_value=False,
+        ), patch(
+            "octo.utils.train_utils_pt.torch.xpu.is_available",
+            return_value=False,
+        ):
+            self.assertEqual(get_default_device(), torch.device("cpu"))
+
     def test_attention_mask_cache_is_rebuilt_for_new_rollout_window(self):
         block = make_block_transformer()
 
