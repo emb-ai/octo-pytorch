@@ -24,6 +24,7 @@ from octo.data.utils.data_utils import NormalizationType
 from octo.data.utils.text_processing import TextProcessor
 from octo.model.components.action_heads import ActionHead
 from octo.model.octo_module_pt import OctoModulePt
+from octo.model.goal_inputs_pt import make_language_pad_mask, prepare_goal_inputs
 from octo.utils.spec import ModuleSpec
 from octo.utils.typing import Sequence
 from octo.model.octo_module import OctoModule
@@ -130,16 +131,11 @@ class OctoModelPt(nn.Module):
         assert goals is not None or texts is not None
         tasks = {"pad_mask_dict": {}}
         if goals is not None:
-            goals_pt = {
-                key: torch.stack([
-                    self.to_tensor(goal_i).to(device) for goal_i in goal
-                ], dim=0)  for key, goal in goals.items()
-            }
-            
-            tasks.update(goals_pt)
-            tasks["pad_mask_dict"].update(
-                {k: torch.ones(v.shape[:1], dtype=torch.bool, device=device) for k, v in goals.items()}
+            goals_pt, goal_pad_masks = prepare_goal_inputs(
+                goals, self.to_tensor, device
             )
+            tasks.update(goals_pt)
+            tasks["pad_mask_dict"].update(goal_pad_masks)
         else:
             batch_size = len(texts)
             tasks.update(
@@ -160,14 +156,14 @@ class OctoModelPt(nn.Module):
         if texts is not None:
             assert self.text_processor is not None
             tasks["language_instruction"] = texts
-            tasks["pad_mask_dict"]["language_instruction"] = torch.ones(
-                len(texts), dtype=torch.bool, device=device
+            tasks["pad_mask_dict"]["language_instruction"] = make_language_pad_mask(
+                len(texts), device, has_language=True
             )
         else:
             batch_size = tree_leaves(goals)[0].shape[0]
             tasks["language_instruction"] = [""] * batch_size
-            tasks["pad_mask_dict"]["language_instruction"] = np.zeros(
-                batch_size, dtype=bool
+            tasks["pad_mask_dict"]["language_instruction"] = make_language_pad_mask(
+                batch_size, device, has_language=False
             )
 
         if self.text_processor is not None:
@@ -653,7 +649,7 @@ class OctoModelPt(nn.Module):
         )
         
         weights_path = checkpoint_path / f'{step}' / 'weights.pth'
-        checkpoint = torch.load(weights_path, weights_only=True)
+        checkpoint = torch.load(weights_path, map_location="cpu", weights_only=True)
 
         octo_model.load_state_dict(checkpoint['state_dict'])
         ret = {}

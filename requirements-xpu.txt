@@ -1,0 +1,14 @@
+# Intel XPU additions and constraints for the repository's default requirements.
+# Install torch and torchvision from the XPU index first (see README).
+-r requirements.txt
+
+# Constrain transitive dependencies that are not pinned by requirements.txt.
+orbax-checkpoint==0.4.4
+tf-keras==2.15.0
+tensorflow_metadata==1.14.0
+protobuf>=3.20.3,<4.21
+pyarrow<18
+contourpy<1.4
+transformers>=4.34.1,<5
+sentencepiece
+wandb>=0.12.14,<0.20

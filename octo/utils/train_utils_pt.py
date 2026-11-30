@@ -117,6 +117,16 @@ def _np2pt(data, device=None, dtype=None):
     t = torch.tensor(data, device=device, dtype=dtype)
     return t
 
+
+def get_default_device() -> torch.device:
+    """Returns the first available accelerator: CUDA, then Intel XPU, then the CPU."""
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if hasattr(torch, "xpu") and torch.xpu.is_available():
+        return torch.device("xpu")
+    return torch.device("cpu")
+
+
 def _to_device(data, device):
     if isinstance(data, dict):
         return {key: _to_device(val, device) for key, val in data.items()}

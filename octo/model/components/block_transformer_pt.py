@@ -118,6 +118,7 @@ class BlockTransformerPt(nn.Module, FromJaxModel):
         self.use_correct_attention = use_correct_attention
         self.transformer = TransformerPt(**self.transformer_kwargs)
         self.attention_mask = None
+        self.attention_mask_signature = None
 
     def pt_to_jax_args_map(self):
         return {
@@ -258,6 +259,25 @@ class BlockTransformerPt(nn.Module, FromJaxModel):
         We then combine this with the padding mask to ensure that padding tokens are not attended to.
         """
 
+        def group_signature(group, token_count):
+            rules = tuple(
+                (pattern, repr(rule)) for pattern, rule in group.attention_rules.items()
+            )
+            return group.name, token_count, rules
+
+        device = timestep_groups[0].tokens.device
+        signature = (
+            self.enforce_causal,
+            self.use_correct_attention,
+            tuple(group_signature(group, group.tokens.shape[1]) for group in prefix_groups),
+            tuple(group_signature(group, group.tokens.shape[2]) for group in timestep_groups),
+            timestep_groups[0].tokens.shape[1],
+            device,
+        )
+        if self.attention_mask_signature != signature:
+            self.attention_mask = None
+            self.attention_mask_signature = signature
+
         if self.attention_mask is None:
             if self.enforce_causal:
                 self.verify_causality(prefix_groups, timestep_groups)
@@ -303,12 +323,19 @@ class BlockTransformerPt(nn.Module, FromJaxModel):
                     
             if save_attention_mask:
                 self.attention_mask = attention_mask.detach()
+        else:
+            attention_mask = self.attention_mask.clone()
 
         pad_attention_mask = self.generate_pad_attention_mask(
             prefix_groups, timestep_groups
         )
-        attention_mask = attention_mask if self.attention_mask is None else self.attention_mask.clone()
         attention_mask = torch.logical_and(attention_mask, pad_attention_mask)
+        has_allowed_key = attention_mask.any(dim=-1, keepdim=True)
+        sequence_length = attention_mask.shape[-1]
+        diagonal = torch.eye(
+            sequence_length, dtype=torch.bool, device=attention_mask.device
+        ).view(1, 1, sequence_length, sequence_length)
+        attention_mask = attention_mask | (~has_allowed_key & diagonal)
         return attention_mask
 
     def generate_pad_attention_mask(
